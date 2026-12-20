@@ -27,7 +27,7 @@ jobs:
       - name: Install pinned tools
         run: |
           python -m pip install --upgrade pip
-          pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install torch==2.16.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cpu
           pip install -r tools/requirements.txt
 
       - name: Convert and check
