@@ -1,0 +1,59 @@
+name: Release CLAP2 models
+
+# Converts LAION's CLAP2 Medium and XS to ONNX on a clean runner, checks them against PyTorch and publishes
+# them as one release with a SHA256SUMS file. Run by hand (Actions > Release CLAP2 models > Run workflow).
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Release tag (clap2-YYYY-MM-DD)
+        required: true
+        default: clap2-2026-12-20
+
+permissions:
+  contents: write
+
+jobs:
+  convert:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-python@a309ff8b426b58ec0e2a45f0f869d46889d02405  # v6.2.0
+        with:
+          python-version: '3.13'
+
+      - name: Install pinned tools
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch==2.16.0 --index-url https://download.pytorch.org/whl/cpu
+          pip install -r tools/requirements.txt
+
+      - name: Convert and check
+        env:
+          HF_HUB_DISABLE_XET: '1'
+        run: |
+          set -euo pipefail
+          for size in medium xs; do
+            python tools/export_clap2.py --size "$size" --out "out/clap2-$size"
+          done
+          mkdir -p release
+          for size in medium xs; do
+            for part in audio text; do
+              cp "out/clap2-$size/$part.onnx" "release/clap2-$size-$part.onnx"
+            done
+          done
+          cp LICENSE-Apache-2.0.txt release/
+          (cd release && sha256sum *.onnx > SHA256SUMS && wc -c *.onnx >> SIZES.txt && cat SHA256SUMS SIZES.txt)
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          printf '%s\n\n%s\n' \
+            "CLAP2 Medium and XS by LAION (Apache-2.0), converted to ONNX for Beginner DAW's sound search." \
+            "Originals: https://huggingface.co/laion/clap2-medium-audioxl-s1B and https://huggingface.co/laion/clap2-xs-audioxl-s1B. Sizes and SHA-256 are in SHA256SUMS and SIZES.txt." > notes.md
+          gh release create "$TAG" release/* --target "$GITHUB_SHA" --title "CLAP2 sound search models ($TAG)" --notes-file notes.md
